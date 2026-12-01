@@ -172,7 +172,13 @@ export default function App() {
   const [portraitPromptDismissed, setPortraitPromptDismissed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
+  const [audioRunning, setAudioRunning] = useState(() => chiptune.isAudioRunning());
   const [touchMode, setTouchMode] = useState<TouchControlMode>(() => loadTouchMode());
+
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const musicMutedRef = useRef(musicMuted);
+  musicMutedRef.current = musicMuted;
 
   const viewport = useViewportMode();
   const showOrientationPrompt =
@@ -181,6 +187,53 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setPhoneMode(viewport.isPhone);
   }, [viewport.isPhone]);
+
+  const desiredMood: 'TITLE' | 'VICTORY' | 'ACT_1' | 'ACT_2' | 'ACT_3' | 'ACT_4' =
+    screen === 'TITLE'
+      ? 'TITLE'
+      : screen === 'VICTORY'
+        ? 'VICTORY'
+        : (`ACT_${currentActId}` as 'ACT_1' | 'ACT_2' | 'ACT_3' | 'ACT_4');
+  const desiredMoodRef = useRef(desiredMood);
+  desiredMoodRef.current = desiredMood;
+
+  useEffect(() => {
+    return chiptune.onAudioStateChange(setAudioRunning);
+  }, []);
+
+  useEffect(() => {
+    if (showBrandSplash || flyerStudioOpen) return;
+    if (screen === 'TITLE' && !muted && !musicMuted) {
+      chiptune.startMusic('TITLE');
+    }
+  }, [showBrandSplash, flyerStudioOpen, screen, muted, musicMuted]);
+
+  useEffect(() => {
+    if (flyerStudioOpen || audioRunning) return;
+
+    const unlockOnGesture = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-audio-toggle="true"]')) {
+        return;
+      }
+      chiptune.unlock();
+      if (!showBrandSplash && !mutedRef.current && !musicMutedRef.current) {
+        chiptune.startMusic(desiredMoodRef.current);
+      }
+    };
+
+    window.addEventListener('pointerdown', unlockOnGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', unlockOnGesture, { capture: true, passive: true });
+    window.addEventListener('click', unlockOnGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture, { capture: true });
+      window.removeEventListener('touchend', unlockOnGesture, { capture: true });
+      window.removeEventListener('click', unlockOnGesture, { capture: true });
+      window.removeEventListener('keydown', unlockOnGesture, { capture: true });
+    };
+  }, [flyerStudioOpen, audioRunning, showBrandSplash]);
 
   const unlockedPamphletsRef = useRef<string[]>(unlockedPamphlets);
   unlockedPamphletsRef.current = unlockedPamphlets;
@@ -289,34 +342,38 @@ export default function App() {
   );
 
   const handleToggleMute = useCallback(() => {
+    const wasRunning = chiptune.isAudioRunning();
     chiptune.unlock();
+    if (!mutedRef.current && !wasRunning) {
+      chiptune.setMuted(false);
+      setMuted(false);
+      if (!musicMutedRef.current) {
+        chiptune.startMusic(desiredMoodRef.current);
+      }
+      return;
+    }
     const nextMuted = chiptune.toggleMute();
     setMuted(nextMuted);
-    if (!nextMuted) {
-      chiptune.startMusic(
-        screen === 'TITLE'
-          ? 'TITLE'
-          : screen === 'VICTORY'
-            ? 'VICTORY'
-            : (`ACT_${currentActId}` as 'ACT_1' | 'ACT_2' | 'ACT_3' | 'ACT_4')
-      );
+    if (!nextMuted && !musicMutedRef.current) {
+      chiptune.startMusic(desiredMoodRef.current);
     }
-  }, [screen, currentActId]);
+  }, []);
 
   const handleToggleMusicMute = useCallback(() => {
+    const wasRunning = chiptune.isAudioRunning();
     chiptune.unlock();
+    if (!musicMutedRef.current && !mutedRef.current && !wasRunning) {
+      chiptune.setMusicMuted(false);
+      setMusicMuted(false);
+      chiptune.startMusic(desiredMoodRef.current);
+      return;
+    }
     const nextMusicMuted = chiptune.toggleMusicMute();
     setMusicMuted(nextMusicMuted);
-    if (!nextMusicMuted && !muted) {
-      chiptune.startMusic(
-        screen === 'TITLE'
-          ? 'TITLE'
-          : screen === 'VICTORY'
-            ? 'VICTORY'
-            : (`ACT_${currentActId}` as 'ACT_1' | 'ACT_2' | 'ACT_3' | 'ACT_4')
-      );
+    if (!nextMusicMuted && !mutedRef.current) {
+      chiptune.startMusic(desiredMoodRef.current);
     }
-  }, [screen, currentActId, muted]);
+  }, []);
 
   const handleStartAct = useCallback(
     (actId: ActId) => {
@@ -601,6 +658,7 @@ export default function App() {
             titleArchiveOpen || copyleftOpen || showOrientationPrompt || flyerStudioOpen
           }
           muted={muted}
+          audioReady={audioRunning}
           isTouchDevice={viewport.isTouchDevice}
           touchMode={touchMode}
           onToggleMute={handleToggleMute}

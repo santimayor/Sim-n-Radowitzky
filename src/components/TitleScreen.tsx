@@ -34,6 +34,7 @@ interface TitleScreenProps {
   totalArchiveCount: number;
   archiveOpen: boolean;
   muted: boolean;
+  audioReady?: boolean;
   isTouchDevice?: boolean;
   touchMode?: TouchControlMode;
   onToggleMute: () => void;
@@ -83,6 +84,7 @@ export function TitleScreen({
   totalArchiveCount,
   archiveOpen,
   muted,
+  audioReady = true,
   isTouchDevice = false,
   touchMode = 'buttons',
   onToggleMute,
@@ -142,12 +144,36 @@ export function TitleScreen({
           </div>
           <button
             type="button"
+            data-audio-toggle="true"
             onClick={onToggleMute}
-            className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 min-h-[40px] text-xs font-medium text-[#f3ece2] bg-[#1e1814]/90 border border-[#f3ece2]/20 rounded-md hover:border-[#e09f3e]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            aria-label={
+              muted
+                ? 'Música 8-bit silenciada, pulsa para activar'
+                : audioReady
+                  ? 'Música 8-bit: Hijos del pueblo, pulsa para silenciar'
+                  : 'Activar música 8-bit'
+            }
+            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-2 min-h-[40px] text-xs font-medium text-[#f3ece2] bg-[#1e1814]/90 border rounded-md hover:border-[#e09f3e]/60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              !muted && !audioReady
+                ? 'border-[#e09f3e]/55'
+                : 'border-[#f3ece2]/20'
+            }`}
           >
-            {muted ? <VolumeX className="w-4 h-4 text-[#c82828]" /> : <Volume2 className="w-4 h-4 text-[#e09f3e]" />}
-            <span className="sm:hidden">{muted ? 'Silencio' : '8-bit'}</span>
-            <span className="hidden sm:inline">{muted ? 'Música 8-bit: Silencio' : 'Música 8-bit: Hijos del pueblo'}</span>
+            {muted ? (
+              <VolumeX className="w-4 h-4 text-[#c82828]" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#e09f3e]" />
+            )}
+            <span className="sm:hidden">
+              {muted ? 'Silencio' : audioReady ? '8-bit' : 'Activar música'}
+            </span>
+            <span className="hidden sm:inline">
+              {muted
+                ? 'Música 8-bit: Silencio'
+                : audioReady
+                  ? 'Música 8-bit: Hijos del pueblo'
+                  : 'Activar música 8-bit'}
+            </span>
           </button>
         </div>
 

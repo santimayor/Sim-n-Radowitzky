@@ -393,6 +393,7 @@ class ChiptuneEngine {
   private musicMuted = false;
   private playing = false;
   private mood: MusicMood = 'TITLE';
+  private stateListeners = new Set<(running: boolean) => void>();
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -426,11 +427,38 @@ class ChiptuneEngine {
       this.sfxGain.connect(sfxCompressor);
 
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
+      this.ctx.addEventListener('statechange', () => {
+        this.notifyStateChange();
+      });
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx
+        .resume()
+        .then(() => {
+          this.notifyStateChange();
+        })
+        .catch(() => {
+          // Awaiting user gesture to unlock AudioContext
+        });
     }
     return this.ctx;
+  }
+
+  private notifyStateChange(): void {
+    const running = this.isAudioRunning();
+    this.stateListeners.forEach((listener) => listener(running));
+  }
+
+  public isAudioRunning(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  public onAudioStateChange(listener: (running: boolean) => void): () => void {
+    this.stateListeners.add(listener);
+    listener(this.isAudioRunning());
+    return () => {
+      this.stateListeners.delete(listener);
+    };
   }
 
   private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -443,8 +471,9 @@ class ChiptuneEngine {
     return buffer;
   }
 
-  public unlock(): void {
-    this.ensureContext();
+  public unlock(): boolean {
+    const ctx = this.ensureContext();
+    return ctx?.state === 'running';
   }
 
   public isMuted(): boolean {
@@ -496,11 +525,15 @@ class ChiptuneEngine {
     if (mood) this.mood = mood;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (this.playing) return;
+    if (this.playing) {
+      this.notifyStateChange();
+      return;
+    }
     this.playing = true;
     this.stepIndex = 0;
     this.nextStepTime = ctx.currentTime + 0.05;
     this.timerId = window.setInterval(() => this.scheduler(), 25);
+    this.notifyStateChange();
   }
 
   public stopMusic(): void {
@@ -536,6 +569,13 @@ class ChiptuneEngine {
 
   private scheduler(): void {
     if (!this.playing || !this.ctx) return;
+    if (this.ctx.state !== 'running') {
+      this.nextStepTime = this.ctx.currentTime + 0.05;
+      return;
+    }
+    if (this.nextStepTime < this.ctx.currentTime - 0.35) {
+      this.nextStepTime = this.ctx.currentTime + 0.05;
+    }
     const lookahead = 0.14;
     while (this.nextStepTime < this.ctx.currentTime + lookahead) {
       this.scheduleStep(this.stepIndex, this.nextStepTime);

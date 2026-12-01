@@ -385,7 +385,7 @@ function drawGameplayFlyerToCanvas(
 
     // Small centered CTA footer tag
     ctx.font = '700 18px "Plus Jakarta Sans", system-ui, sans-serif';
-    const ctaText = 'SIMÓN RADOWITZKY · JUGÁ GRATIS EN NAVEGADOR';
+    const ctaText = 'SIMÓN RADOWITZKY · JUGÁ GRATIS';
     const ctaW = ctx.measureText(ctaText).width + 38;
     ctx.fillStyle = '#b52222';
     ctx.fillRect(centerX - ctaW * 0.5, H - 56, ctaW, 34);
@@ -488,11 +488,11 @@ function drawGameplayFlyerToCanvas(
   }
 
   // Balanced CTA block anchored near bottom
-  const ctaFontSize = isSquare ? 21 : 23;
-  const ctaHeight = isSquare ? 46 : 52;
-  const ctaPadX = 28;
+  const ctaFontSize = isSquare ? 22 : 24;
+  const ctaHeight = isSquare ? 48 : 52;
+  const ctaPadX = 30;
   ctx.font = `700 ${ctaFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const ctaText = 'JUGÁ GRATIS EN NAVEGADOR';
+  const ctaText = 'JUGÁ GRATIS';
   const ctaBoxW = ctx.measureText(ctaText).width + ctaPadX * 2;
   const ctaX = centerX - ctaBoxW * 0.5;
   const ctaY = bottomLimit - ctaHeight;
