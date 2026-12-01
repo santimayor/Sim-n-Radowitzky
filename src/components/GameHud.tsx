@@ -6,10 +6,10 @@ import {
   Music,
   Flame,
   Users,
-  ArrowLeft,
-  ArrowRight,
   ArrowDown,
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   BookOpen,
   Wind,
   KeyRound,
@@ -35,7 +35,7 @@ interface GameHudProps {
   onVirtualMove: (dir: 'left' | 'right' | 'down', active: boolean) => void;
   onVirtualJump: () => void;
   onVirtualInteract: () => void;
-  onVirtualThrow: () => void;
+  onSmartAttack: () => void;
   onVirtualMelee: () => void;
   onVirtualDodge: (dir?: 1 | -1) => void;
   onSetPaceMode: (mode: 'walk' | 'run') => void;
@@ -170,7 +170,7 @@ export function GameHud({
   onVirtualMove,
   onVirtualJump,
   onVirtualInteract,
-  onVirtualThrow,
+  onSmartAttack,
   onVirtualMelee,
   onVirtualDodge,
   onSetPaceMode,
@@ -180,8 +180,12 @@ export function GameHud({
 }: GameHudProps) {
   const isFlyer = hud.ammoKind === 'flyer';
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(detectTouchSupport);
-  const [activeDir, setActiveDir] = useState<'left' | 'right' | null>(null);
   const [crouchToggled, setCrouchToggled] = useState(false);
+  const [joyKnob, setJoyKnob] = useState<{
+    dx: number;
+    dy: number;
+    mode: 'idle' | 'walk' | 'run' | 'crouch';
+  }>({ dx: 0, dy: 0, mode: 'idle' });
   const [stickState, setStickState] = useState<{
     anchorX: number;
     anchorY: number;
@@ -197,8 +201,8 @@ export function GameHud({
   } | null>(null);
   const [gestureHintVisible, setGestureHintVisible] = useState(true);
 
-  const dpadRef = useRef<HTMLDivElement | null>(null);
-  const dpadPointerId = useRef<number | null>(null);
+  const joyPadRef = useRef<HTMLDivElement | null>(null);
+  const joyPointerId = useRef<number | null>(null);
   const leftPointerId = useRef<number | null>(null);
   const leftAnchor = useRef<{ x: number; y: number } | null>(null);
   const rightPointerRef = useRef<{
@@ -228,8 +232,10 @@ export function GameHud({
     if (paused) {
       leftPointerId.current = null;
       leftAnchor.current = null;
+      joyPointerId.current = null;
       rightPointerRef.current = null;
       setStickState(null);
+      setJoyKnob({ dx: 0, dy: 0, mode: 'idle' });
       setCrouchToggled(false);
       virtualMoveRef.current('left', false);
       virtualMoveRef.current('right', false);
@@ -399,49 +405,70 @@ export function GameHud({
     }
   };
 
-  const applyHorizontalDir = useCallback(
-    (next: 'left' | 'right' | null) => {
-      setActiveDir((prev) => {
-        if (prev === next) return prev;
-        virtualMoveRef.current('left', next === 'left');
-        virtualMoveRef.current('right', next === 'right');
-        return next;
-      });
+  const applyFixedJoystickFromPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const el = joyPadRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const rawDx = clientX - centerX;
+      const rawDy = clientY - centerY;
+      const maxRadius = rect.width * 0.36;
+      const dist = Math.hypot(rawDx, rawDy);
+      const clampScale = dist > maxRadius && dist > 0 ? maxRadius / dist : 1;
+      const clampedDx = rawDx * clampScale;
+      const clampedDy = rawDy * clampScale;
+
+      const absX = Math.abs(rawDx);
+      const crouchByStick = rawDy >= 24 && rawDy > absX * 0.72;
+      virtualMoveRef.current('down', crouchByStick || crouchToggled);
+
+      let mode: 'idle' | 'walk' | 'run' | 'crouch' = 'idle';
+      if (absX < 9) {
+        virtualMoveRef.current('left', false);
+        virtualMoveRef.current('right', false);
+        if (crouchByStick) mode = 'crouch';
+      } else {
+        const dir = rawDx < 0 ? 'left' : 'right';
+        virtualMoveRef.current('left', dir === 'left');
+        virtualMoveRef.current('right', dir === 'right');
+        const nextPace = absX >= maxRadius * 0.68 ? 'run' : 'walk';
+        onSetPaceMode(nextPace);
+        mode = crouchByStick ? 'crouch' : nextPace;
+      }
+
+      setJoyKnob({ dx: clampedDx, dy: clampedDy, mode });
     },
-    []
+    [crouchToggled, onSetPaceMode]
   );
 
-  const resolveDpadDirection = useCallback((clientX: number): 'left' | 'right' | null => {
-    const el = dpadRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    const relX = clientX - rect.left;
-    return relX < rect.width / 2 ? 'left' : 'right';
-  }, []);
-
-  const handleDpadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleJoyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    dpadPointerId.current = e.pointerId;
+    joyPointerId.current = e.pointerId;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       // Ignore environments where pointer capture is unavailable
     }
-    applyHorizontalDir(resolveDpadDirection(e.clientX));
+    applyFixedJoystickFromPoint(e.clientX, e.clientY);
   };
 
-  const handleDpadPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dpadPointerId.current !== e.pointerId) return;
+  const handleJoyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerId.current !== e.pointerId) return;
     e.preventDefault();
-    applyHorizontalDir(resolveDpadDirection(e.clientX));
+    applyFixedJoystickFromPoint(e.clientX, e.clientY);
   };
 
-  const handleDpadPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dpadPointerId.current !== e.pointerId) return;
+  const handleJoyPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerId.current !== e.pointerId) return;
     e.preventDefault();
-    dpadPointerId.current = null;
-    applyHorizontalDir(null);
+    joyPointerId.current = null;
+    setJoyKnob({ dx: 0, dy: 0, mode: 'idle' });
+    virtualMoveRef.current('left', false);
+    virtualMoveRef.current('right', false);
+    virtualMoveRef.current('down', crouchToggled);
   };
 
   const handleToggleCrouch = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -948,120 +975,85 @@ export function GameHud({
           </div>
         )}
 
-        {/* Classic Touch Buttons Mode (selectable from Pause Menu) */}
+        {/* Default Touch Mode: Visual Analog Joystick (Walk/Run/Crouch) + 3 Large Thumb Buttons + Contextual Action */}
         {isTouchDevice && touchMode === 'buttons' && (
           <div
             onContextMenu={(e) => e.preventDefault()}
-            className="pointer-events-auto flex items-end justify-between w-full gap-2 touch-none select-none"
+            className="pointer-events-auto flex items-end justify-between w-full gap-3 touch-none select-none"
           >
-            {/* Left-hand D-Pad: Slide-capable Left / Right + Crouch & Pace Toggles */}
-            <div className={`flex flex-col items-start ${compactLandscape ? 'gap-1' : 'items-center gap-1.5'}`}>
-              <div className="flex items-center gap-1.5">
+            {/* Left Hand: Subtle Crouch Toggle + Always-Visible Translucent Thumbstick */}
+            <div className="flex flex-col items-start gap-1.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onPointerDown={handleToggleCrouch}
                   aria-label="Agacharse o ocultarse"
-                  className={`inline-flex items-center justify-center gap-1 rounded-md border font-semibold transition-colors touch-none select-none ${
-                    compactLandscape ? 'px-2 h-7 text-[10px]' : 'px-2.5 h-9 text-[11px]'
+                  className={`inline-flex items-center justify-center gap-1 rounded-full border font-semibold transition-colors touch-none select-none ${
+                    compactLandscape ? 'px-2.5 h-7 text-[10px]' : 'px-3 h-8 text-[11px]'
                   } ${
                     crouchToggled
-                      ? 'bg-[#e09f3e]/25 border-[#e09f3e] text-[#f3ece2]'
-                      : 'bg-[#120f0d]/76 border-[#f3ece2]/25 text-[#d5c8b6]'
+                      ? 'bg-[#e09f3e]/30 border-[#e09f3e] text-[#f3ece2]'
+                      : 'bg-[#120f0d]/75 border-[#f3ece2]/25 text-[#d5c8b6]'
                   }`}
                 >
-                  <ArrowDown className={compactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <ArrowDown className="w-3 h-3" />
                   <span>{crouchToggled ? 'Agachado' : 'Agachar'}</span>
                 </button>
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onTogglePace();
-                  }}
-                  aria-label="Alternar entre caminar y correr"
-                  className={`inline-flex items-center justify-center rounded-md border font-semibold transition-colors touch-none select-none ${
-                    compactLandscape ? 'px-2 h-7 text-[10px]' : 'px-2.5 h-9 text-[11px]'
-                  } ${
-                    hud.paceMode === 'run'
-                      ? 'bg-[#e09f3e]/25 border-[#e09f3e] text-[#f3ece2]'
-                      : 'bg-[#120f0d]/76 border-[#f3ece2]/25 text-[#d5c8b6]'
-                  }`}
-                >
-                  <span>{hud.paceMode === 'run' ? 'Correr' : 'Caminar'}</span>
-                </button>
+                {joyKnob.mode !== 'idle' && (
+                  <span className="px-2 py-0.5 rounded bg-[#120f0d]/85 border border-[#f3ece2]/15 text-[10px] font-semibold text-[#e09f3e]">
+                    {joyKnob.mode === 'crouch'
+                      ? 'Agachar'
+                      : joyKnob.mode === 'run'
+                        ? 'Correr'
+                        : 'Caminar'}
+                  </span>
+                )}
               </div>
 
               <div
-                ref={dpadRef}
-                onPointerDown={handleDpadPointerDown}
-                onPointerMove={handleDpadPointerMove}
-                onPointerUp={handleDpadPointerEnd}
-                onPointerCancel={handleDpadPointerEnd}
-                onLostPointerCapture={handleDpadPointerEnd}
-                className="flex items-stretch rounded-md overflow-hidden border border-[#f3ece2]/25 bg-[#120f0d]/76 touch-none select-none shadow-lg"
+                ref={joyPadRef}
+                onPointerDown={handleJoyPointerDown}
+                onPointerMove={handleJoyPointerMove}
+                onPointerUp={handleJoyPointerEnd}
+                onPointerCancel={handleJoyPointerEnd}
+                onLostPointerCapture={handleJoyPointerEnd}
                 role="group"
-                aria-label="Desplazamiento horizontal"
+                aria-label="Joystick de desplazamiento: centro camina, borde corre, abajo agacha"
+                className={`relative rounded-full border-2 border-[#f3ece2]/30 bg-[#120f0d]/62 shadow-xl flex items-center justify-center touch-none select-none ${
+                  compactLandscape ? 'w-24 h-24' : 'w-28 h-28 sm:w-32 sm:h-32'
+                }`}
               >
+                {/* Inner walk-zone guide ring */}
                 <div
-                  className={`flex items-center justify-center border-r border-[#f3ece2]/15 transition-colors ${
-                    compactLandscape ? 'w-14 h-11' : 'w-16 h-14 sm:w-[70px] sm:h-[58px]'
-                  } ${
-                    activeDir === 'left' ? 'bg-[#e09f3e]/30 text-[#f3ece2]' : 'text-[#e6dccf]'
-                  }`}
-                >
-                  <ArrowLeft className={compactLandscape ? 'w-5 h-5' : 'w-6 h-6'} />
-                </div>
+                  className="pointer-events-none absolute inset-4 rounded-full border border-dashed border-[#f3ece2]/15"
+                  aria-hidden="true"
+                />
+                <ChevronLeft className="pointer-events-none absolute left-1.5 w-4 h-4 text-[#f3ece2]/40" />
+                <ChevronRight className="pointer-events-none absolute right-1.5 w-4 h-4 text-[#f3ece2]/40" />
+                <ArrowDown className="pointer-events-none absolute bottom-1.5 w-3.5 h-3.5 text-[#f3ece2]/35" />
+
+                {/* Movable tactile thumb puck */}
                 <div
-                  className={`flex items-center justify-center transition-colors ${
-                    compactLandscape ? 'w-14 h-11' : 'w-16 h-14 sm:w-[70px] sm:h-[58px]'
+                  className={`pointer-events-none rounded-full border-2 shadow-lg transition-colors ${
+                    compactLandscape ? 'w-9 h-9' : 'w-11 h-11'
                   } ${
-                    activeDir === 'right' ? 'bg-[#e09f3e]/30 text-[#f3ece2]' : 'text-[#e6dccf]'
+                    joyKnob.mode === 'run'
+                      ? 'bg-[#e09f3e]/60 border-[#f3ece2]'
+                      : joyKnob.mode !== 'idle'
+                        ? 'bg-[#e09f3e]/40 border-[#f3ece2]/90'
+                        : 'bg-[#2a221d]/90 border-[#e09f3e]/75'
                   }`}
-                >
-                  <ArrowRight className={compactLandscape ? 'w-5 h-5' : 'w-6 h-6'} />
-                </div>
+                  style={{
+                    transform: `translate3d(${joyKnob.dx}px, ${joyKnob.dy}px, 0)`,
+                  }}
+                />
               </div>
             </div>
 
-            {/* Right-hand Actions: Compact 2-row layout in phone landscape, spacious cluster in portrait/tablet */}
-            {compactLandscape ? (
-              <div className="flex flex-col items-end gap-1">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onVirtualDodge();
-                    }}
-                    aria-label="Esquivar"
-                    className={`inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-md border text-[11px] font-semibold transition-transform active:scale-95 touch-none select-none ${
-                      hud.staminaExhausted || hud.stamina < (isFlyer ? 14 : 22)
-                        ? 'bg-[#171310]/72 border-[#f3ece2]/15 text-[#8c7f72]'
-                        : 'bg-[#1a1512]/78 border-[#78b889]/65 text-[#e6f2e8]'
-                    }`}
-                  >
-                    <Wind className="w-3 h-3" />
-                    <span>Esquivar</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onVirtualThrow();
-                    }}
-                    className={`px-2.5 h-8 rounded-md border text-[11px] font-semibold transition-transform active:scale-95 touch-none select-none ${
-                      hud.stones > 0
-                        ? 'bg-[#251f1b]/78 border-[#f3ece2]/30 text-[#f3ece2]'
-                        : 'bg-[#171310]/72 border-[#f3ece2]/15 text-[#8c7f72]'
-                    }`}
-                  >
-                    {isFlyer ? 'Volante' : 'Adoquín'} · {hud.stones}
-                  </button>
-
+            {/* Right Hand: Dynamic Acción (only when near interactable) + Esquivar + Smart Atacar + Big Saltar */}
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-center gap-2">
+                {hud.promptLabel && (
                   <button
                     type="button"
                     onPointerDown={(e) => {
@@ -1069,41 +1061,14 @@ export function GameHud({
                       e.stopPropagation();
                       onVirtualInteract();
                     }}
-                    className={`px-3 h-8 rounded-md border text-[11px] font-semibold transition-transform active:scale-95 touch-none select-none ${
-                      hud.promptLabel
-                        ? 'bg-[#b52222] border-[#e09f3e] text-[#f3ece2] shadow-md'
-                        : 'bg-[#2a1715]/78 border-[#c82828]/50 text-[#f3ece2]/90'
+                    className={`rounded-lg bg-[#b52222] active:bg-[#d12d2d] border-2 border-[#e09f3e] text-xs font-bold text-[#f3ece2] shadow-lg transition-transform active:scale-95 touch-none select-none ${
+                      compactLandscape ? 'h-9 px-3.5' : 'h-10 px-4'
                     }`}
                   >
                     Acción
                   </button>
-                </div>
+                )}
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onVirtualMelee();
-                    }}
-                    className="min-w-[76px] h-11 px-3 rounded-md bg-[#251f1b]/80 active:bg-[#3a3029] border border-[#f3ece2]/30 text-xs font-semibold text-[#f3ece2] transition-transform active:scale-95 touch-none select-none"
-                  >
-                    {isFlyer ? 'Empujón' : 'Golpe'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onPointerDown={handleTouchJump}
-                    className="min-w-[92px] h-11 px-3.5 rounded-md bg-[#1a1512]/85 active:bg-[#e09f3e]/25 border-2 border-[#e09f3e]/75 text-xs font-bold text-[#f3ece2] inline-flex items-center justify-center gap-1 transition-transform active:scale-95 touch-none select-none"
-                  >
-                    <ArrowUp className="w-4 h-4 text-[#e09f3e]" />
-                    <span>Saltar</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col items-end gap-1.5">
                 <button
                   type="button"
                   onPointerDown={(e) => {
@@ -1112,72 +1077,72 @@ export function GameHud({
                     onVirtualDodge();
                   }}
                   aria-label="Esquivar"
-                  className={`inline-flex items-center justify-center gap-1 px-3.5 h-9 rounded-md border text-[11px] font-semibold transition-transform active:scale-95 touch-none select-none ${
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold transition-transform active:scale-95 touch-none select-none ${
+                    compactLandscape ? 'h-9 px-3 text-[11px]' : 'h-10 px-3.5 text-xs'
+                  } ${
                     hud.staminaExhausted || hud.stamina < (isFlyer ? 14 : 22)
-                      ? 'bg-[#171310]/80 border-[#f3ece2]/15 text-[#8c7f72]'
-                      : 'bg-[#1a1512]/90 border-[#78b889]/65 text-[#e6f2e8]'
+                      ? 'bg-[#171310]/78 border-[#f3ece2]/15 text-[#8c7f72]'
+                      : 'bg-[#1a1512]/88 border-[#78b889]/70 text-[#e6f2e8]'
                   }`}
                 >
                   <Wind className="w-3.5 h-3.5" />
                   <span>Esquivar</span>
                 </button>
-
-                <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onVirtualThrow();
-                    }}
-                    className={`min-w-[74px] h-11 px-2.5 rounded-md border text-xs font-semibold transition-transform active:scale-95 touch-none select-none ${
-                      hud.stones > 0
-                        ? 'bg-[#251f1b]/90 border-[#f3ece2]/30 text-[#f3ece2]'
-                        : 'bg-[#171310]/80 border-[#f3ece2]/15 text-[#8c7f72]'
-                    }`}
-                  >
-                    {isFlyer ? 'Volante' : 'Adoquín'} · {hud.stones}
-                  </button>
-
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onVirtualInteract();
-                    }}
-                    className={`min-w-[74px] h-11 px-2.5 rounded-md border text-xs font-semibold transition-transform active:scale-95 touch-none select-none ${
-                      hud.promptLabel
-                        ? 'bg-[#b52222] border-[#e09f3e] text-[#f3ece2] shadow-md'
-                        : 'bg-[#2a1715]/90 border-[#c82828]/50 text-[#f3ece2]/90'
-                    }`}
-                  >
-                    Acción
-                  </button>
-
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onVirtualMelee();
-                    }}
-                    className="min-w-[74px] h-13 px-2.5 rounded-md bg-[#251f1b]/90 active:bg-[#3a3029] border border-[#f3ece2]/30 text-xs font-semibold text-[#f3ece2] transition-transform active:scale-95 touch-none select-none"
-                  >
-                    {isFlyer ? 'Empujón' : 'Golpe'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onPointerDown={handleTouchJump}
-                    className="min-w-[74px] h-13 px-3 rounded-md bg-[#1a1512]/95 active:bg-[#e09f3e]/25 border-2 border-[#e09f3e]/75 text-xs font-bold text-[#f3ece2] inline-flex items-center justify-center gap-1 transition-transform active:scale-95 touch-none select-none"
-                  >
-                    <ArrowUp className="w-4 h-4 text-[#e09f3e]" />
-                    <span>Saltar</span>
-                  </button>
-                </div>
               </div>
-            )}
+
+              <div className="flex items-end gap-2.5">
+                {/* Contextual Smart Attack Button: Melee when guard is close, Auto-aimed Stone/Flyer when at range */}
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSmartAttack();
+                  }}
+                  aria-label={
+                    hud.nearbyGuardInMelee
+                      ? isFlyer
+                        ? 'Empujón cercano'
+                        : 'Golpe cercano'
+                      : isFlyer
+                        ? 'Tirar volante'
+                        : 'Arrojar adoquín'
+                  }
+                  className={`rounded-xl border-2 font-bold shadow-lg flex flex-col items-center justify-center transition-transform active:scale-95 touch-none select-none ${
+                    compactLandscape ? 'w-[76px] h-[56px] text-xs' : 'w-[84px] h-[62px] text-xs'
+                  } ${
+                    hud.nearbyGuardInMelee
+                      ? 'bg-[#b52222]/92 border-[#f3ece2] text-[#f3ece2]'
+                      : hud.stones > 0
+                        ? 'bg-[#251f1b]/92 border-[#f3ece2]/45 text-[#f3ece2]'
+                        : 'bg-[#171310]/80 border-[#f3ece2]/15 text-[#8c7f72]'
+                  }`}
+                >
+                  {hud.nearbyGuardInMelee ? (
+                    <span>{isFlyer ? 'Empujón' : 'Golpe'}</span>
+                  ) : (
+                    <>
+                      <span>{isFlyer ? 'Volante' : 'Adoquín'}</span>
+                      <span className="font-mono text-[11px] text-[#e09f3e] tabular-nums">
+                        ×{hud.stones}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                {/* Primary Jump Thumb Button */}
+                <button
+                  type="button"
+                  onPointerDown={handleTouchJump}
+                  className={`rounded-xl bg-[#1a1512]/92 active:bg-[#e09f3e]/30 border-2 border-[#e09f3e]/85 font-bold text-[#f3ece2] shadow-lg flex flex-col items-center justify-center transition-transform active:scale-95 touch-none select-none ${
+                    compactLandscape ? 'w-[84px] h-[64px] text-xs' : 'w-[92px] h-[72px] text-sm'
+                  }`}
+                >
+                  <ArrowUp className="w-5 h-5 text-[#e09f3e]" />
+                  <span>Saltar</span>
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

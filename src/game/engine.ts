@@ -220,6 +220,23 @@ export interface EngineCallbacks {
   onGameOver: () => void;
 }
 
+export interface ShowcaseSceneOptions {
+  px: number;
+  py?: number;
+  camX?: number;
+  facing?: 1 | -1;
+  crouching?: boolean;
+  moveState?: 'idle' | 'walk' | 'run' | 'jump' | 'crouch';
+  paceMode?: 'walk' | 'run';
+  throwPose?: boolean;
+  hasBomb?: boolean;
+  searchlightTime?: number;
+  carriageX?: number;
+  carriageDir?: 1 | -1;
+  rallyNearbyAllies?: boolean;
+  warmth?: number;
+}
+
 const LOGICAL_HEIGHT = 720;
 const GRAVITY = 1480;
 const WALK_SPEED = 132;
@@ -336,6 +353,9 @@ export class GameEngine {
 
   // Camera & FX
   private camX = 0;
+  private camY = 0;
+  private camLookAhead = 0;
+  private isPhoneMode = false;
   private hitstopTimer = 0;
   private shakeTimer = 0;
   private shakePower = 0;
@@ -391,10 +411,18 @@ export class GameEngine {
       }
     }
 
+    this.isPhoneMode =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)')?.matches || 'ontouchstart' in window) &&
+      Math.min(window.innerWidth || 1280, window.innerHeight || 720) < 600;
     this.loadBackdrop(act.backdropUrl);
     this.resetActState(true);
     this.initAmbientParticles();
     this.bindEvents();
+  }
+
+  public setPhoneMode(isPhone: boolean): void {
+    this.isPhoneMode = isPhone;
   }
 
   private get isFlyerAct(): boolean {
@@ -407,8 +435,9 @@ export class GameEngine {
 
   private loadBackdrop(url: string): void {
     const img = new Image();
+    this.backdropImg = img;
+    this.backdropLoaded = false;
     img.onload = () => {
-      this.backdropImg = img;
       this.backdropLoaded = true;
     };
     img.onerror = () => {
@@ -793,6 +822,7 @@ export class GameEngine {
       gallopPhase: 0,
     }));
 
+    this.snapCamera();
     this.emitHud();
   }
 
@@ -927,13 +957,27 @@ export class GameEngine {
   };
 
   public triggerVirtualJump(): void {
-    if (!this.paused && !this.ended) this.jumpBuffer = 0.14;
+    if (!this.paused && !this.ended) this.jumpBuffer = this.isPhoneMode ? 0.18 : 0.14;
   }
   public triggerVirtualInteract(): void {
     if (!this.paused && !this.ended) this.interactBuffer = 0.15;
   }
   public triggerVirtualThrow(): void {
     if (!this.paused && !this.ended) this.throwBuffer = 0.14;
+  }
+  public triggerSmartAttack(): 'melee' | 'throw' {
+    if (this.paused || this.ended) return 'throw';
+    const cx = this.px + PLAYER_W / 2;
+    const cy = this.py + this.currentHeight() / 2;
+    const nearGuard = this.guards.some(
+      (g) => !g.defeated && Math.abs(g.x - cx) < 90 && Math.abs(g.y - 30 - cy) < 62
+    );
+    if (nearGuard) {
+      this.triggerVirtualMelee();
+      return 'melee';
+    }
+    this.triggerVirtualThrow();
+    return 'throw';
   }
   public triggerVirtualMelee(): void {
     if (this.paused || this.ended) return;
@@ -1289,7 +1333,7 @@ export class GameEngine {
     }
 
     if (this.grounded) {
-      this.coyoteTimer = 0.12;
+      this.coyoteTimer = this.isPhoneMode ? 0.17 : 0.12;
     } else {
       this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     }
@@ -1493,17 +1537,17 @@ export class GameEngine {
 
     if (targetX !== undefined) {
       this.facing = targetX >= this.px + PLAYER_W / 2 ? 1 : -1;
-    } else if (!this.isFlyerAct) {
-      // Smart forward auto-aim for cobblestone attacks
+    } else {
+      // Smart forward auto-aim for cobblestone and flyer throws
       const pCenterX = this.px + PLAYER_W / 2;
       const pFootY = this.py + this.currentHeight();
       let bestGuard: RuntimeGuard | null = null;
-      let bestDist = 390;
+      let bestDist = this.isPhoneMode ? 480 : 410;
       for (const g of this.guards) {
         if (g.defeated) continue;
         const dx = (g.x - pCenterX) * this.facing;
         const dy = Math.abs(g.y - pFootY);
-        if (dx > 18 && dx < bestDist && dy < 150) {
+        if (dx > 12 && dx < bestDist && dy < 210) {
           bestDist = dx;
           bestGuard = g;
         }
@@ -4238,12 +4282,31 @@ export class GameEngine {
     const cw = this.canvas.width || 1280;
     const ch = this.canvas.height || 720;
     const baseScale = ch / LOGICAL_HEIGHT;
-    // Keep at least 760 logical px horizontal view on portrait phones so platforms & threats are readable
-    const minViewW = 760;
-    const scale = cw / baseScale < minViewW ? cw / minViewW : baseScale;
+    const isPortrait = ch > cw;
+
+    let scale: number;
+    if (this.isPhoneMode) {
+      if (isPortrait) {
+        // Portrait phones: zoom ~1.46x closer (520 logical px wide) so characters & threats are clearly readable
+        scale = cw / 520;
+      } else {
+        // Landscape phones: zoom ~1.42x closer while keeping at least 780 logical px of horizontal look-ahead
+        const targetScale = baseScale * 1.42;
+        const maxZoomForWidth = cw / 780;
+        scale = Math.max(baseScale, Math.min(targetScale, maxZoomForWidth));
+      }
+    } else {
+      // Desktop & tablets keep classic full-height framing
+      const minViewW = 760;
+      scale = cw / baseScale < minViewW ? cw / minViewW : baseScale;
+    }
+
     const viewW = scale > 0 ? cw / scale : 1280;
     const viewH = scale > 0 ? ch / scale : LOGICAL_HEIGHT;
-    const offsetY = Math.max(0, (viewH - LOGICAL_HEIGHT) * 0.44);
+    const offsetY =
+      viewH < LOGICAL_HEIGHT
+        ? -this.camY
+        : Math.max(0, (viewH - LOGICAL_HEIGHT) * 0.44);
     return { scale, viewW, viewH, offsetY };
   }
 
@@ -4251,13 +4314,50 @@ export class GameEngine {
     return this.getRenderTransform().viewW;
   }
 
-  private updateCamera(dt: number): void {
-    const viewW = this.getViewWidth();
+  private getCameraTargets(): { targetCamX: number; targetCamY: number; targetLookAhead: number } {
+    const { viewW, viewH } = this.getRenderTransform();
+    const cw = this.canvas.width || 1280;
+    const ch = this.canvas.height || 720;
+    const isPortrait = ch > cw;
+
+    const targetLookAhead = this.isPhoneMode
+      ? this.facing * viewW * (isPortrait ? 0.14 : 0.085)
+      : 0;
+
+    const baseAnchorX = this.isPhoneMode ? viewW * 0.5 - this.camLookAhead : viewW * 0.38;
     const targetCamX = Math.max(
       0,
-      Math.min(this.act.worldWidth - viewW, this.px + PLAYER_W / 2 - viewW * 0.38)
+      Math.min(Math.max(0, this.act.worldWidth - viewW), this.px + PLAYER_W / 2 - baseAnchorX)
     );
+
+    const maxCamY = Math.max(0, LOGICAL_HEIGHT - viewH);
+    const targetCamY =
+      viewH < LOGICAL_HEIGHT
+        ? Math.max(0, Math.min(maxCamY, this.py + 30 - viewH * 0.62))
+        : 0;
+
+    return { targetCamX, targetCamY, targetLookAhead };
+  }
+
+  private snapCamera(): void {
+    const { viewW, viewH } = this.getRenderTransform();
+    const cw = this.canvas.width || 1280;
+    const ch = this.canvas.height || 720;
+    const isPortrait = ch > cw;
+    this.camLookAhead = this.isPhoneMode
+      ? this.facing * viewW * (isPortrait ? 0.14 : 0.085)
+      : 0;
+    const { targetCamX, targetCamY } = this.getCameraTargets();
+    this.camX = targetCamX;
+    this.camY = viewH < LOGICAL_HEIGHT ? targetCamY : 0;
+    this.lastWeatherCamX = this.camX;
+  }
+
+  private updateCamera(dt: number): void {
+    const { targetCamX, targetCamY, targetLookAhead } = this.getCameraTargets();
+    this.camLookAhead += (targetLookAhead - this.camLookAhead) * Math.min(1, dt * 3.8);
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 7.5);
+    this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
   }
 
   private emitHud(): void {
@@ -8035,5 +8135,82 @@ export class GameEngine {
       ctx.fillStyle = `rgba(200, 40, 40, ${this.hurtFlash * 0.25})`;
       ctx.fillRect(0, 0, viewW, viewH);
     }
+  }
+
+  public async renderShowcaseScene(opts: ShowcaseSceneOptions): Promise<void> {
+    this.unbindEvents();
+    this.paused = true;
+
+    const img = this.backdropImg;
+    if (img) {
+      if (!img.complete) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, 6000);
+          const done = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        });
+      }
+      if (img.complete && img.naturalWidth > 0) {
+        if (typeof img.decode === 'function') {
+          await img.decode().catch(() => {});
+        }
+        this.backdropLoaded = true;
+      }
+    }
+
+    this.px = opts.px;
+    this.crouching = Boolean(opts.crouching);
+    const bodyH = this.crouching ? CROUCH_H : STAND_H;
+    this.py = opts.py ?? 600 - bodyH;
+    this.facing = opts.facing ?? 1;
+    this.paceMode = opts.paceMode ?? 'walk';
+    this.moveState = opts.moveState ?? (this.crouching ? 'crouch' : 'walk');
+    this.grounded = this.moveState !== 'jump';
+    this.throwAnimTimer = opts.throwPose ? 0.24 : 0;
+    this.hasBomb = opts.hasBomb ?? this.hasBomb;
+    this.warmth = opts.warmth ?? 100;
+
+    const viewW = this.getViewWidth();
+    this.camX =
+      opts.camX ??
+      Math.max(0, Math.min(this.act.worldWidth - viewW, this.px + PLAYER_W / 2 - viewW * 0.36));
+    this.lastWeatherCamX = this.camX;
+
+    if (opts.rallyNearbyAllies) {
+      for (const ally of this.allies) {
+        if (Math.abs(ally.x - this.px) < 900) {
+          ally.rallied = true;
+        }
+      }
+    }
+
+    if (this.carriage && typeof opts.carriageX === 'number') {
+      this.carriage.x = opts.carriageX;
+      if (opts.carriageDir) {
+        this.carriage.dir = opts.carriageDir;
+      }
+    }
+
+    // Advance pure visual motion cleanly without triggering SFX or game-over hooks
+    this.worldTime = 1.65;
+    this.animTime = 1.35;
+    this.searchlightTime = opts.searchlightTime ?? 0.85;
+    for (const guard of this.guards) {
+      guard.walkPhase += 1.4;
+      guard.moving = true;
+    }
+    for (const ally of this.allies) {
+      ally.walkPhase += 1.2;
+      ally.moving = ally.rallied;
+    }
+    for (let i = 0; i < 24; i++) {
+      this.updateAmbient(1 / 60);
+    }
+
+    this.render();
   }
 }

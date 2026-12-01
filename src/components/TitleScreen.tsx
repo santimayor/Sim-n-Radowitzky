@@ -22,6 +22,7 @@ import {
   CAMPAIGN_BADGES,
   DIFFICULTY_CONFIGS,
   DifficultyId,
+  TouchControlMode,
 } from '../game/types';
 import { SoberaniaSeal } from './SoberaniaSeal';
 
@@ -33,10 +34,14 @@ interface TitleScreenProps {
   totalArchiveCount: number;
   archiveOpen: boolean;
   muted: boolean;
+  isTouchDevice?: boolean;
+  touchMode?: TouchControlMode;
   onToggleMute: () => void;
   onSelectDifficulty: (difficulty: DifficultyId) => void;
+  onSelectTouchMode?: (mode: TouchControlMode) => void;
   onStartAct: (actId: ActId) => void;
   onOpenArchive: () => void;
+  onOpenFlyerStudio?: () => void;
 }
 
 export function BadgeGlyph({
@@ -77,10 +82,14 @@ export function TitleScreen({
   totalArchiveCount,
   archiveOpen,
   muted,
+  isTouchDevice = false,
+  touchMode = 'buttons',
   onToggleMute,
   onSelectDifficulty,
+  onSelectTouchMode,
   onStartAct,
   onOpenArchive,
+  onOpenFlyerStudio,
 }: TitleScreenProps) {
   useEffect(() => {
     if (archiveOpen) return;
@@ -117,7 +126,18 @@ export function TitleScreen({
 
       <div className="relative z-10 min-h-full flex flex-col justify-between">
         {/* Top bar & audio toggle */}
-        <div className="flex items-center justify-end gap-3 px-5 sm:px-10 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-4 sm:pt-6">
+        <div className="flex items-center justify-between gap-3 px-5 sm:px-10 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-4 sm:pt-6">
+          <div>
+            {onOpenFlyerStudio && (
+              <button
+                type="button"
+                onClick={onOpenFlyerStudio}
+                className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 min-h-[40px] text-xs font-medium text-[#e09f3e] bg-[#1e1814]/90 border border-[#e09f3e]/45 rounded-md hover:border-[#e09f3e] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Ver Flyers (IG / X)</span>
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onToggleMute}
@@ -220,6 +240,48 @@ export function TitleScreen({
                   })}
                 </div>
               </div>
+
+              {/* Touch Control Mode Selector (Mobile & Tablet only) */}
+              {isTouchDevice && onSelectTouchMode && (
+                <div className="mb-5">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-xs font-semibold text-[#e09f3e] tracking-wide">
+                      Controles en pantalla
+                    </span>
+                    <span className="text-[11px] text-[#cbbda9]">
+                      {touchMode === 'buttons'
+                        ? 'Stick izquierdo (camina/corre) + 3 botones grandes'
+                        : 'Deslizar izquierda + tocar derecha'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTouchMode('buttons')}
+                      aria-pressed={touchMode === 'buttons'}
+                      className={`text-left px-3 py-2 min-h-[42px] rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                        touchMode === 'buttons'
+                          ? 'bg-[#2a1d17]/95 border-[#e09f3e] text-[#f3ece2]'
+                          : 'bg-[#171310]/85 border-[#f3ece2]/15 text-[#cbbda9]'
+                      }`}
+                    >
+                      Joystick + Botones (Recomendado)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectTouchMode('gestures')}
+                      aria-pressed={touchMode === 'gestures'}
+                      className={`text-left px-3 py-2 min-h-[42px] rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                        touchMode === 'gestures'
+                          ? 'bg-[#2a1d17]/95 border-[#e09f3e] text-[#f3ece2]'
+                          : 'bg-[#171310]/85 border-[#f3ece2]/15 text-[#cbbda9]'
+                      }`}
+                    >
+                      Gestos libres
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Primary CTA + Historical Archive Repository */}
               <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-5">

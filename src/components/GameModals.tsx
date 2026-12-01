@@ -132,7 +132,7 @@ export function PauseModal({
             >
               <span>Controles táctiles</span>
               <span className="font-semibold text-[#e09f3e]">
-                {touchMode === 'gestures' ? 'Gestos libres' : 'Botones'}
+                {touchMode === 'gestures' ? 'Gestos libres' : 'Joystick y botones'}
               </span>
             </button>
           )}

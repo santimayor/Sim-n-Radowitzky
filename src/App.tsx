@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { chiptune } from './audio/chiptuneEngine';
 import { BrandSplashScreen } from './components/BrandSplashScreen';
 import { DialogueOverlay } from './components/DialogueOverlay';
+import { FlyerStudio } from './components/FlyerStudio';
 import { GameHud } from './components/GameHud';
 import {
   ActCompleteModal,
@@ -36,7 +37,7 @@ const STORAGE_KEY = 'radowitzky_completed_acts_v1';
 const BADGES_STORAGE_KEY = 'radowitzky_badges_v1';
 const DIFFICULTY_STORAGE_KEY = 'radowitzky_difficulty_v1';
 const PAMPHLETS_STORAGE_KEY = 'radowitzky_pamphlets_v1';
-const TOUCH_MODE_STORAGE_KEY = 'radowitzky_touch_mode_v1';
+const TOUCH_MODE_STORAGE_KEY = 'radowitzky_touch_mode_v2';
 
 function loadTouchMode(): TouchControlMode {
   try {
@@ -45,7 +46,7 @@ function loadTouchMode(): TouchControlMode {
   } catch {
     // Ignore storage errors
   }
-  return 'gestures';
+  return 'buttons';
 }
 
 function loadCompletedActs(): ActId[] {
@@ -160,7 +161,12 @@ export default function App() {
   const [newlyUnlockedBadges, setNewlyUnlockedBadges] = useState<BadgeId[]>([]);
   const [journalOpen, setJournalOpen] = useState(false);
   const [titleArchiveOpen, setTitleArchiveOpen] = useState(false);
-  const [showBrandSplash, setShowBrandSplash] = useState(true);
+  const [showBrandSplash, setShowBrandSplash] = useState(
+    () => !new URLSearchParams(window.location.search).has('flyer')
+  );
+  const [flyerStudioOpen, setFlyerStudioOpen] = useState(
+    () => new URLSearchParams(window.location.search).has('flyer')
+  );
   const [portraitPromptDismissed, setPortraitPromptDismissed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
@@ -169,6 +175,10 @@ export default function App() {
   const viewport = useViewportMode();
   const showOrientationPrompt =
     !showBrandSplash && viewport.isPhonePortrait && !portraitPromptDismissed;
+
+  useEffect(() => {
+    engineRef.current?.setPhoneMode(viewport.isPhone);
+  }, [viewport.isPhone]);
 
   const unlockedPamphletsRef = useRef<string[]>(unlockedPamphlets);
   unlockedPamphletsRef.current = unlockedPamphlets;
@@ -386,6 +396,7 @@ export default function App() {
       },
     });
 
+    engine.setPhoneMode(viewport.isPhone);
     engine.setPaused(true);
     engine.start();
     engineRef.current = engine;
@@ -494,8 +505,8 @@ export default function App() {
     engineRef.current?.triggerVirtualInteract();
   }, []);
 
-  const handleVirtualThrow = useCallback(() => {
-    engineRef.current?.triggerVirtualThrow();
+  const handleSmartAttack = useCallback(() => {
+    engineRef.current?.triggerSmartAttack();
   }, []);
 
   const handleVirtualMelee = useCallback(() => {
@@ -533,6 +544,15 @@ export default function App() {
     engineRef.current?.togglePaceMode();
   }, []);
 
+  const handleSelectTouchMode = useCallback((next: TouchControlMode) => {
+    setTouchMode(next);
+    try {
+      localStorage.setItem(TOUCH_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleToggleTouchMode = useCallback(() => {
     setTouchMode((prev) => {
       const next: TouchControlMode = prev === 'gestures' ? 'buttons' : 'gestures';
@@ -556,10 +576,16 @@ export default function App() {
     );
   }
 
+  if (flyerStudioOpen) {
+    return <FlyerStudio onClose={() => setFlyerStudioOpen(false)} />;
+  }
+
   if (screen === 'TITLE') {
     const epilogueUnlocked = completedActs.includes(3);
     const totalArchiveCount = HISTORICAL_PAMPHLETS.length + 1;
     const unlockedArchiveCount = unlockedPamphlets.length + (epilogueUnlocked ? 1 : 0);
+    const isDevPreview =
+      window.location.hostname.includes('ais-dev') || window.location.hostname === 'localhost';
 
     return (
       <>
@@ -569,12 +595,16 @@ export default function App() {
           unlockedBadges={unlockedBadges}
           unlockedArchiveCount={unlockedArchiveCount}
           totalArchiveCount={totalArchiveCount}
-          archiveOpen={titleArchiveOpen || showOrientationPrompt}
+          archiveOpen={titleArchiveOpen || showOrientationPrompt || flyerStudioOpen}
           muted={muted}
+          isTouchDevice={viewport.isTouchDevice}
+          touchMode={touchMode}
           onToggleMute={handleToggleMute}
           onSelectDifficulty={handleSelectDifficulty}
+          onSelectTouchMode={handleSelectTouchMode}
           onStartAct={handleStartAct}
           onOpenArchive={() => setTitleArchiveOpen(true)}
+          onOpenFlyerStudio={isDevPreview ? () => setFlyerStudioOpen(true) : undefined}
         />
         {titleArchiveOpen && (
           <JournalModal
@@ -620,7 +650,7 @@ export default function App() {
           onVirtualMove={handleVirtualMove}
           onVirtualJump={handleVirtualJump}
           onVirtualInteract={handleVirtualInteract}
-          onVirtualThrow={handleVirtualThrow}
+          onSmartAttack={handleSmartAttack}
           onVirtualMelee={handleVirtualMelee}
           onVirtualDodge={handleVirtualDodge}
           onSetPaceMode={handleVirtualSetPace}
