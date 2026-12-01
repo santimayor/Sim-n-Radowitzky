@@ -9,7 +9,7 @@ interface FlyerStudioProps {
 }
 
 type FlyerMode = 'cover' | 'gameplay';
-type FlyerFormatId = 'ig_4_5' | 'square_1_1' | 'x_16_9';
+type FlyerFormatId = 'ig_4_5' | 'ig_story_9_16' | 'square_1_1' | 'x_16_9';
 type GameplaySceneId = 'act1_lorea' | 'act2_callao' | 'act3_ushuaia' | 'custom';
 
 interface FormatSpec {
@@ -20,6 +20,7 @@ interface FormatSpec {
   height: number;
   coverFilename: string;
   gameplayFilenamePrefix: string;
+  cropFocusX?: number;
   cropFocusY: number;
 }
 
@@ -42,6 +43,17 @@ const FORMATS: FormatSpec[] = [
     height: 1350,
     coverFilename: 'flyer_1_portada_simon_radowitzky_4x5.png',
     gameplayFilenamePrefix: 'flyer_gameplay_4x5',
+    cropFocusY: 0.5,
+  },
+  {
+    id: 'ig_story_9_16',
+    label: 'Instagram Historia / Reel (9:16)',
+    platformHint: '1080 × 1920 px · Vertical con zona segura',
+    width: 1080,
+    height: 1920,
+    coverFilename: 'flyer_1_portada_simon_radowitzky_historia_9x16.png',
+    gameplayFilenamePrefix: 'flyer_gameplay_historia_9x16',
+    cropFocusX: 0.24,
     cropFocusY: 0.5,
   },
   {
@@ -179,11 +191,12 @@ function drawIsotypeTopRight(
   W: number,
   isoImg: HTMLImageElement | null,
   size: number,
-  pad: number
+  padX: number,
+  padY = padX
 ): void {
   if (!isoImg) return;
-  const isoX = W - pad - size;
-  const isoY = pad;
+  const isoX = W - padX - size;
+  const isoY = padY;
   ctx.save();
   ctx.filter = 'brightness(2.05) contrast(1.05) saturate(0.8)';
   ctx.globalAlpha = 0.85;
@@ -219,7 +232,7 @@ function drawCoverFlyerToCanvas(
   artImg: HTMLImageElement,
   isoImg: HTMLImageElement | null
 ): void {
-  const { width: W, height: H, cropFocusY } = format;
+  const { width: W, height: H, cropFocusX = 0.5, cropFocusY } = format;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -233,23 +246,26 @@ function drawCoverFlyerToCanvas(
   const scale = Math.max(W / artImg.width, H / artImg.height);
   const drawW = artImg.width * scale;
   const drawH = artImg.height * scale;
-  const dx = (W - drawW) * 0.5;
+  const dx = (W - drawW) * cropFocusX;
   const dy = (H - drawH) * cropFocusY;
   ctx.drawImage(artImg, dx, dy, drawW, drawH);
 
+  const isWide = format.id === 'x_16_9';
+  const isStory = format.id === 'ig_story_9_16';
+
   // Subtle top-right radial vignette so the isotype sits cleanly
-  const topVig = ctx.createRadialGradient(W * 0.88, H * 0.08, 10, W * 0.88, H * 0.08, W * 0.28);
+  const vigCenterY = isStory ? H * 0.12 : H * 0.08;
+  const topVig = ctx.createRadialGradient(W * 0.88, vigCenterY, 10, W * 0.88, vigCenterY, W * 0.28);
   topVig.addColorStop(0, 'rgba(18, 15, 13, 0.55)');
   topVig.addColorStop(1, 'rgba(18, 15, 13, 0)');
   ctx.fillStyle = topVig;
   ctx.fillRect(0, 0, W, H * 0.35);
 
   // Smooth bottom gradient scrim for poster typography legibility
-  const isWide = format.id === 'x_16_9';
-  const scrimStart = isWide ? H * 0.36 : H * 0.46;
+  const scrimStart = isWide ? H * 0.36 : isStory ? H * 0.52 : H * 0.46;
   const scrim = ctx.createLinearGradient(0, scrimStart, 0, H);
   scrim.addColorStop(0, 'rgba(18, 15, 13, 0)');
-  scrim.addColorStop(0.45, 'rgba(18, 15, 13, 0.76)');
+  scrim.addColorStop(0.42, 'rgba(18, 15, 13, 0.78)');
   scrim.addColorStop(1, 'rgba(18, 15, 13, 0.96)');
   ctx.fillStyle = scrim;
   ctx.fillRect(0, scrimStart, W, H - scrimStart);
@@ -260,11 +276,12 @@ function drawCoverFlyerToCanvas(
   ctx.lineWidth = 2;
   ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
 
-  drawIsotypeTopRight(ctx, W, isoImg, isWide ? 82 : 88, Math.round(W * 0.055));
+  const padSide = Math.round(W * 0.055);
+  drawIsotypeTopRight(ctx, W, isoImg, isWide ? 82 : 88, padSide, isStory ? 165 : padSide);
 
-  // Balanced centered poster block (no URL clutter inside the artwork)
+  // Balanced centered poster block (leaves Story bottom safe zone open for IG Link sticker)
   const centerX = W * 0.5;
-  const bottomY = H - Math.round(H * 0.068);
+  const bottomY = isStory ? H - 250 : H - Math.round(H * 0.068);
 
   const ctaFontSize = isWide ? 22 : 24;
   const ctaHeight = isWide ? 48 : 52;
@@ -326,6 +343,7 @@ function drawGameplayFlyerToCanvas(
 
   const isWide = format.id === 'x_16_9';
   const isSquare = format.id === 'square_1_1';
+  const isStory = format.id === 'ig_story_9_16';
 
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#120f0d';
@@ -410,7 +428,7 @@ function drawGameplayFlyerToCanvas(
   ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
 
   const padX = Math.round(W * 0.068);
-  const topPad = isSquare ? 52 : 68;
+  const topPad = isSquare ? 52 : isStory ? 195 : 68;
 
   // Top-left kicker + Top-right Soberanía isotype
   ctx.font = `700 ${isSquare ? 19 : 21}px "Plus Jakarta Sans", system-ui, sans-serif`;
@@ -423,13 +441,13 @@ function drawGameplayFlyerToCanvas(
   ctx.fillStyle = '#cbbda9';
   ctx.fillText('Simón Radowitzky · Justicia obrera y libertad', padX, topPad + 52);
 
-  drawIsotypeTopRight(ctx, W, isoImg, isSquare ? 78 : 86, padX);
+  drawIsotypeTopRight(ctx, W, isoImg, isSquare ? 78 : 86, padX, topPad);
 
   // Framed 16:9 gameplay window
   const frameX = padX;
   const frameW = W - padX * 2;
   const frameH = Math.round((frameW * 9) / 16);
-  const frameY = isSquare ? 178 : 225;
+  const frameY = isSquare ? 178 : isStory ? 440 : 225;
 
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
@@ -462,10 +480,10 @@ function drawGameplayFlyerToCanvas(
   // Centered editorial headline, subtitle & CTA below frame
   const centerX = W * 0.5;
   const belowFrameY = frameY + frameH;
-  const bottomLimit = H - (isSquare ? 56 : 78);
+  const bottomLimit = H - (isSquare ? 56 : isStory ? 250 : 78);
 
   // Centered crimson divider bar
-  const ruleY = belowFrameY + (isSquare ? 42 : 68);
+  const ruleY = belowFrameY + (isSquare ? 42 : isStory ? 96 : 68);
   ctx.fillStyle = '#b52222';
   ctx.fillRect(centerX - 36, ruleY, 72, 3);
 
@@ -808,7 +826,7 @@ export function FlyerStudio({ onClose }: FlyerStudioProps) {
             <div className="bg-[#181310] border border-[#f3ece2]/15 rounded-md p-4 space-y-4">
               <div>
                 <div className="text-xs font-semibold text-[#e09f3e] mb-2">Formato adaptable</div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
                   {FORMATS.map((fmt) => {
                     const active = fmt.id === selectedFormat;
                     return (

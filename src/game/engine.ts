@@ -6961,19 +6961,17 @@ export class GameEngine {
       const isPatrolling = !g.chasing && !g.alerted && g.stunTimer <= 0;
       const carryLantern = isPatrolling && this.act.id !== 2 && g.kind !== 'liga';
 
-      if (g.stunTimer <= 0) {
-        const coneOriginX = carryLantern ? g.x + g.dir * 16 : g.x;
-        const coneOriginY = carryLantern ? g.y - 38 : g.y - 44;
+      if (carryLantern) {
+        const coneOriginX = g.x + g.dir * 16;
+        const coneOriginY = g.y - 38;
         const coneGrad = ctx.createLinearGradient(
           coneOriginX,
           coneOriginY,
           g.x + g.dir * g.visionRange,
           coneOriginY
         );
-        const coneColor = g.alerted || g.chasing ? '200, 40, 40' : '224, 159, 62';
-        const coneAlpha = this.act.id === 2 ? (g.alerted || g.chasing ? '0.26' : '0.16') : carryLantern ? '0.32' : '0.28';
-        coneGrad.addColorStop(0, `rgba(${coneColor}, ${coneAlpha})`);
-        coneGrad.addColorStop(1, `rgba(${coneColor}, 0)`);
+        coneGrad.addColorStop(0, 'rgba(224, 159, 62, 0.32)');
+        coneGrad.addColorStop(1, 'rgba(224, 159, 62, 0)');
         ctx.fillStyle = coneGrad;
         ctx.beginPath();
         ctx.moveTo(coneOriginX, coneOriginY);
