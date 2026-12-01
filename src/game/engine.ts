@@ -3280,7 +3280,14 @@ export class GameEngine {
       if (!this.triggeredDialogueIds.has(dt.id) && cx >= dt.x) {
         this.triggeredDialogueIds.add(dt.id);
         this.clearHeldInputs();
-        this.callbacks.onTriggerDialogue(dt.lines);
+        let lines = dt.lines;
+        if (dt.alliesAlreadyRalliedLines) {
+          const zoneAllies = this.allies.filter((a) => a.x >= dt.x - 120 && a.x <= dt.x + 340);
+          if (zoneAllies.length > 0 && zoneAllies.every((a) => a.rallied)) {
+            lines = dt.alliesAlreadyRalliedLines;
+          }
+        }
+        this.callbacks.onTriggerDialogue(lines);
         break;
       }
     }

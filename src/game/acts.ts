@@ -175,7 +175,15 @@ export const ACTS: Record<ActId, ActDefinition> = {
             speaker: 'compa',
             name: 'Obrera textil',
             role: 'Barricada de la FORA',
-            text: '¡Simón, pulsa E junto a nosotros para reagrupar la columna y levanta la barricada con los carros! Unidos podremos contener a la policía y su caballería.',
+            text: '¡Simón, pulsa E junto a nosotros para reagrupar la columna y refuerza la barricada más adelante contra la caballería! Unidos podremos contener a la policía.',
+          },
+        ],
+        alliesAlreadyRalliedLines: [
+          {
+            speaker: 'compa',
+            name: 'Obrera textil',
+            role: 'Barricada de la FORA',
+            text: '¡Alzaste la bandera de la FORA y ya nos reagrupamos al combate, Simón! Avanzamos frente al pelotón policial; más adelante refuerza la barricada contra las cargas de caballería.',
           },
         ],
       },

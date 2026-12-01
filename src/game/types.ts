@@ -158,6 +158,7 @@ export interface DialogueTrigger {
   id: string;
   x: number;
   lines: DialogueLine[];
+  alliesAlreadyRalliedLines?: DialogueLine[];
 }
 
 export interface DilemmaChoice {
