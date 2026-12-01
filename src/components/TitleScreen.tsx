@@ -41,6 +41,7 @@ interface TitleScreenProps {
   onSelectTouchMode?: (mode: TouchControlMode) => void;
   onStartAct: (actId: ActId) => void;
   onOpenArchive: () => void;
+  onOpenCopyleft?: () => void;
   onOpenFlyerStudio?: () => void;
 }
 
@@ -89,6 +90,7 @@ export function TitleScreen({
   onSelectTouchMode,
   onStartAct,
   onOpenArchive,
+  onOpenCopyleft,
   onOpenFlyerStudio,
 }: TitleScreenProps) {
   useEffect(() => {
@@ -460,15 +462,26 @@ export function TitleScreen({
           </div>
         </main>
 
-        {/* Single Flat Control-Hint Line + Discreet Collection Seal */}
+        {/* Single Flat Control-Hint Line + Discreet Copyleft & Collection Seal */}
         <footer className="px-5 sm:px-10 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-4 sm:pb-5 flex items-center justify-between gap-4 text-xs text-[#cbbda9]/85">
           <span className="hidden sm:inline truncate">
             Flechas / WASD Mover · Shift Caminar/Correr · Espacio Saltar · S Agacharse · C / Ctrl Esquivar · Q / Clic Adoquín · F Golpe · E Interactuar · Esc Pausa
           </span>
           <span className="sm:hidden text-[11px] truncate">
-            Controles táctiles adaptados disponibles en partida
+            Controles táctiles adaptados en partida
           </span>
-          <SoberaniaSeal size="md" />
+          <div className="flex items-center gap-3 shrink-0">
+            {onOpenCopyleft && (
+              <button
+                type="button"
+                onClick={onOpenCopyleft}
+                className="text-[11px] font-medium text-[#cbbda9]/90 hover:text-[#e09f3e] underline decoration-[#f3ece2]/25 underline-offset-4 transition-colors cursor-pointer whitespace-nowrap py-1"
+              >
+                Software libre · GPLv3
+              </button>
+            )}
+            <SoberaniaSeal size="md" />
+          </div>
         </footer>
       </div>
     </div>

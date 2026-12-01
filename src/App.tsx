@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chiptune } from './audio/chiptuneEngine';
 import { BrandSplashScreen } from './components/BrandSplashScreen';
+import { CopyleftModal } from './components/CopyleftModal';
 import { DialogueOverlay } from './components/DialogueOverlay';
 import { FlyerStudio } from './components/FlyerStudio';
 import { GameHud } from './components/GameHud';
@@ -161,6 +162,7 @@ export default function App() {
   const [newlyUnlockedBadges, setNewlyUnlockedBadges] = useState<BadgeId[]>([]);
   const [journalOpen, setJournalOpen] = useState(false);
   const [titleArchiveOpen, setTitleArchiveOpen] = useState(false);
+  const [copyleftOpen, setCopyleftOpen] = useState(false);
   const [showBrandSplash, setShowBrandSplash] = useState(
     () => !new URLSearchParams(window.location.search).has('flyer')
   );
@@ -595,7 +597,9 @@ export default function App() {
           unlockedBadges={unlockedBadges}
           unlockedArchiveCount={unlockedArchiveCount}
           totalArchiveCount={totalArchiveCount}
-          archiveOpen={titleArchiveOpen || showOrientationPrompt || flyerStudioOpen}
+          archiveOpen={
+            titleArchiveOpen || copyleftOpen || showOrientationPrompt || flyerStudioOpen
+          }
           muted={muted}
           isTouchDevice={viewport.isTouchDevice}
           touchMode={touchMode}
@@ -604,6 +608,7 @@ export default function App() {
           onSelectTouchMode={handleSelectTouchMode}
           onStartAct={handleStartAct}
           onOpenArchive={() => setTitleArchiveOpen(true)}
+          onOpenCopyleft={() => setCopyleftOpen(true)}
           onOpenFlyerStudio={isDevPreview ? () => setFlyerStudioOpen(true) : undefined}
         />
         {titleArchiveOpen && (
@@ -612,6 +617,12 @@ export default function App() {
             epilogueUnlocked={epilogueUnlocked}
             closeLabel="Volver al menú principal"
             onClose={() => setTitleArchiveOpen(false)}
+          />
+        )}
+        {copyleftOpen && (
+          <CopyleftModal
+            githubUrl="https://github.com/soberaniavideojuegos/Sim-n-Radowitzky"
+            onClose={() => setCopyleftOpen(false)}
           />
         )}
         {showOrientationPrompt && (

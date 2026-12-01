@@ -8,7 +8,8 @@ Recorre episodios centrales de las luchas obreras argentinas de comienzos del si
 - **Acto III · La Fuga del Fin del Mundo (noviembre de 1918)**: evasión del Penal de Ushuaia hacia el Canal Beagle.
 - **Acto Extra (1920–1930)**: campaña solidaria por la libertad del preso 155.
 
-Jugar en línea: https://simonradowitzky.soberaniavideojuegos.workers.dev
+- **Jugar en línea**: https://simonradowitzky.soberaniavideojuegos.workers.dev
+- **Código fuente (GitHub)**: https://github.com/soberaniavideojuegos/Sim-n-Radowitzky
 
 ## Controles principales
 
