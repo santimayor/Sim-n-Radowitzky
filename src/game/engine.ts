@@ -1780,20 +1780,22 @@ export class GameEngine {
       this.spawnDust(g.x, g.y, 8);
       if (g.keyGateId && !g.keyStolen) {
         g.keyStolen = true;
+        const dropX = this.getSafeGroundX(g.x, g.y);
         this.keyDrops.push({
           id: `key_${g.id}`,
           gateId: g.keyGateId,
-          x: g.x,
+          x: dropX,
           y: g.y,
           collected: false,
           bobOffset: Math.random() * Math.PI * 2,
         });
-        this.addCallout(g.x, g.y - 64, '¡Soltó una llave!', '#e09f3e');
+        this.addCallout(dropX, g.y - 64, '¡Soltó una llave!', '#e09f3e');
       } else if (this.defeatedGuards % 2 === 1) {
         // Scarce drops: only every second non-key officer drops 1 stone
+        const dropX = this.getSafeGroundX(g.x, g.y);
         this.looseStones.push({
           id: `drop_${g.id}_${Math.round(this.worldTime * 10)}`,
-          x: g.x,
+          x: dropX,
           y: g.y,
           amount: 1,
           collected: false,
@@ -2420,6 +2422,30 @@ export class GameEngine {
     return true;
   }
 
+  private getSafeGroundX(x: number, y = 600): number {
+    if (y < 590) return x;
+    let safeX = x;
+    for (const p of this.act.platforms) {
+      if (p.oneWay || p.kind === 'ground' || p.kind === 'dock') continue;
+      if (p.y + p.h < 580 || p.y >= 600) continue;
+      const pad = 22;
+      if (safeX >= p.x - pad && safeX <= p.x + p.w + pad) {
+        const leftCandidate = p.x - pad;
+        const rightCandidate = p.x + p.w + pad;
+        const distLeft = Math.abs(safeX - leftCandidate);
+        const distRight = Math.abs(rightCandidate - safeX);
+        const leftSameSection = this.isSameGateSection(x, leftCandidate);
+        const rightSameSection = this.isSameGateSection(x, rightCandidate);
+        if (leftSameSection && (!rightSameSection || distLeft <= distRight)) {
+          safeX = leftCandidate;
+        } else if (rightSameSection) {
+          safeX = rightCandidate;
+        }
+      }
+    }
+    return safeX;
+  }
+
   private getGuardBounds(g: RuntimeGuard, widePursuit: boolean): [number, number] {
     if (g.y < 590) {
       return [g.minX, g.maxX];
@@ -2438,13 +2464,19 @@ export class GameEngine {
       }
     }
 
-    if (widePursuit) {
-      for (const p of this.act.platforms) {
-        if (p.oneWay || p.kind !== 'barricade') continue;
-        if (p.y + p.h < 580) continue;
-        if (g.x <= p.x) {
+    for (const p of this.act.platforms) {
+      if (p.oneWay || p.kind === 'ground' || p.kind === 'dock') continue;
+      if (p.y + p.h < 580 || p.y >= 600) continue;
+      if (g.x <= p.x) {
+        maxB = Math.min(maxB, p.x - 18);
+      } else if (g.x >= p.x + p.w) {
+        minB = Math.max(minB, p.x + p.w + 18);
+      } else {
+        const distLeft = g.x - p.x;
+        const distRight = p.x + p.w - g.x;
+        if (distLeft <= distRight) {
           maxB = Math.min(maxB, p.x - 18);
-        } else if (g.x >= p.x + p.w) {
+        } else {
           minB = Math.max(minB, p.x + p.w + 18);
         }
       }
@@ -2462,7 +2494,7 @@ export class GameEngine {
     for (const g of this.guards) {
       if (g.defeated || g.y < 590) continue;
       if (g.x < this.px - 620) {
-        const targetX = Math.max(120, viewLeft - slot * 82);
+        const targetX = this.getSafeGroundX(Math.max(120, viewLeft - slot * 82), g.y);
         if (this.isSameGateSection(targetX, this.px + PLAYER_W / 2)) {
           g.x = targetX;
           g.dir = 1;

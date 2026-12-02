@@ -106,7 +106,7 @@ export const ACTS: Record<ActId, ActDefinition> = {
       // Cordón policial reforzado en Zona 3 (Congreso)
       { id: 'p1_6', x: 3520, y: 600, minX: 3340, maxX: 3860, speed: 98, visionRange: 220, dir: -1, kind: 'police', hp: 3, hasShield: true },
       { id: 'p1_6b', x: 3840, y: 600, minX: 3560, maxX: 4160, speed: 98, visionRange: 215, dir: -1, kind: 'police', hp: 3 },
-      { id: 'p1_6c', x: 4180, y: 600, minX: 3900, maxX: 4560, speed: 102, visionRange: 235, dir: -1, kind: 'police', hp: 3, isShooter: true },
+      { id: 'p1_6c', x: 4390, y: 600, minX: 4330, maxX: 4580, speed: 102, visionRange: 235, dir: -1, kind: 'police', hp: 3, isShooter: true },
       { id: 'p1_7', x: 3960, y: 325, minX: 3860, maxX: 4070, speed: 85, visionRange: 170, dir: -1, kind: 'police', hp: 2 },
       { id: 'p1_8', x: 5180, y: 600, minX: 4980, maxX: 5560, speed: 108, visionRange: 240, dir: -1, kind: 'police', hp: 3, isShooter: true },
       { id: 'p1_9', x: 5760, y: 445, minX: 5660, maxX: 5850, speed: 90, visionRange: 175, dir: -1, kind: 'police', hp: 2 },
@@ -341,7 +341,7 @@ export const ACTS: Record<ActId, ActDefinition> = {
       { id: 'g2_9', x: 5710, y: 335, minX: 5620, maxX: 5800, speed: 86, visionRange: 180, dir: 1, kind: 'police', hp: 2 },
       { id: 'g2_10', x: 5920, y: 600, minX: 5480, maxX: 6140, speed: 118, visionRange: 255, dir: -1, kind: 'police', hp: 3, isShooter: true },
       { id: 'g2_11', x: 6010, y: 435, minX: 5920, maxX: 6100, speed: 90, visionRange: 190, dir: -1, kind: 'police', hp: 2 },
-      { id: 'g2_12', x: 6260, y: 600, minX: 6060, maxX: 6320, speed: 120, visionRange: 235, dir: -1, kind: 'police', hp: 3 },
+      { id: 'g2_12', x: 6380, y: 600, minX: 6340, maxX: 6500, speed: 120, visionRange: 235, dir: -1, kind: 'police', hp: 3 },
     ],
     hazards: [
       { id: 'haz2_1', x: 2280, y: 582, w: 68, h: 18, kind: 'barbed_wire', label: 'Zanja de obra' },
@@ -532,14 +532,14 @@ export const ACTS: Record<ActId, ActDefinition> = {
     guards: [
       { id: 'w3_1', x: 640, y: 600, minX: 400, maxX: 980, speed: 86, visionRange: 205, dir: 1, kind: 'warden', hp: 2, keyGateId: 'gate_workshop' },
       // Guardia reforzada del Patio de Piedra (Zona 2)
-      { id: 'w3_2a', x: 1840, y: 600, minX: 1660, maxX: 2220, speed: 92, visionRange: 210, dir: -1, kind: 'warden', hp: 3 },
+      { id: 'w3_2a', x: 1940, y: 600, minX: 1865, maxX: 2220, speed: 92, visionRange: 210, dir: -1, kind: 'warden', hp: 3 },
       { id: 'w3_2', x: 2240, y: 600, minX: 1940, maxX: 2560, speed: 92, visionRange: 215, dir: -1, kind: 'warden', hp: 3, hasShield: true },
-      { id: 'w3_2b', x: 2680, y: 600, minX: 2360, maxX: 2940, speed: 98, visionRange: 215, dir: 1, kind: 'warden', hp: 3, keyGateId: 'gate_yard' },
+      { id: 'w3_2b', x: 2640, y: 600, minX: 2360, maxX: 2815, speed: 98, visionRange: 215, dir: 1, kind: 'warden', hp: 3, keyGateId: 'gate_yard' },
       { id: 'w3_3', x: 2340, y: 345, minX: 2240, maxX: 2440, speed: 78, visionRange: 170, dir: 1, kind: 'warden', hp: 2 },
       // Celadores de la Muralla Exterior (Zona 3)
       { id: 'w3_4a', x: 3480, y: 600, minX: 3300, maxX: 3820, speed: 94, visionRange: 215, dir: -1, kind: 'warden', hp: 3, hasShield: true },
       { id: 'w3_4', x: 3860, y: 600, minX: 3560, maxX: 4160, speed: 98, visionRange: 235, dir: -1, kind: 'warden', hp: 3, isShooter: true },
-      { id: 'w3_4b', x: 4260, y: 600, minX: 3960, maxX: 4580, speed: 102, visionRange: 220, dir: 1, kind: 'warden', hp: 3, keyGateId: 'gate_outer' },
+      { id: 'w3_4b', x: 4240, y: 600, minX: 3960, maxX: 4435, speed: 102, visionRange: 220, dir: 1, kind: 'warden', hp: 3, keyGateId: 'gate_outer' },
       { id: 'w3_5', x: 3960, y: 330, minX: 3860, maxX: 4060, speed: 82, visionRange: 175, dir: -1, kind: 'warden', hp: 2 },
       { id: 'w3_6', x: 5340, y: 600, minX: 4950, maxX: 5760, speed: 105, visionRange: 245, dir: -1, kind: 'warden', hp: 3, isShooter: true },
     ],
